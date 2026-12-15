@@ -24,7 +24,6 @@ setup(
     license='MIT',
     entry_points={
         'console_scripts': [
-            'ahrs_depth_bridge = mr_pinchy_slam.ahrs_depth_bridge:main',
             'eval_odom_vs_mocap = mr_pinchy_slam.eval_odom_vs_mocap:main',
         ],
     },

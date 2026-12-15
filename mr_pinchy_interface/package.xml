@@ -3,7 +3,7 @@
 <package format="3">
   <name>mr_pinchy_interface</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Control, estimation, sonar filtering and bag tools for the mr_pinchy BlueROV2.</description>
   <maintainer email="ignaciotorroba@hotmail.com">nacho</maintainer>
   <license>TODO: License declaration</license>
 
@@ -21,7 +21,6 @@
   <exec_depend>joy</exec_depend>
   <exec_depend>tf2_geometry_msgs</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
-  <exec_depend>python3-pynput</exec_depend>
   <exec_depend>python3-cvxpy</exec_depend>
   <exec_depend>python3-osqp</exec_depend>
   <exec_depend>python3-scipy</exec_depend>

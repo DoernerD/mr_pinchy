@@ -48,7 +48,7 @@ def generate_launch_description() -> LaunchDescription:
                           "legacy_sonar_frame": cfg("legacy_sonar_frame")}.items(),
     )
 
-    # Denoiser only (same setup as start_ctrl_relative): map == sonar frame, no tank box.
+    # Denoiser only (same setup as teleop_relative): map == sonar frame, no tank box.
     sonar_filter = Node(
         package="mr_pinchy_interface",
         executable="sonar_filter",

@@ -32,28 +32,28 @@ setup(
     zip_safe=True,
     maintainer='nacho',
     maintainer_email='ignaciotorroba@hotmail.com',
-    description='TODO: Package description',
+    description='Control, estimation, sonar filtering and bag tools for the mr_pinchy BlueROV2.',
     license='TODO: License declaration',
     entry_points={
         'console_scripts': [
-            'brov_ctrl_waypoint_wrench = mr_pinchy_interface.brov_ctrl_waypoint_wrench:main',
-            'brov_ctrl_waypoint_twist = mr_pinchy_interface.brov_ctrl_waypoint_twist:main',
-            'brov_ctrl_safe = mr_pinchy_interface.brov_ctrl_safe:main',
-            'brov_ctrl_twist = mr_pinchy_interface.brov_ctrl_twist:main',
-            'brov_ctrl_twist_simple = mr_pinchy_interface.brov_ctrl_twist_simple:main',
-            'brov_ctrl_twist_simple_autotune_helper = mr_pinchy_interface.brov_ctrl_twist_simple_autotune_helper:main',
-            'brov_odom_ekf = mr_pinchy_interface.brov_odom_ekf:main',
-            'brov_odom_ekf_ros2 = mr_pinchy_interface.brov_odom_ekf_ros2:main',
-            'sonar_filter = mr_pinchy_interface.sonar_filter:main',
-            'dvl_ahrs_bridge = mr_pinchy_interface.dvl_ahrs_bridge:main',
-            'check_bag = mr_pinchy_interface.check_bag:main',
-            'bag_video = mr_pinchy_interface.bag_video:main',
-            'bag_cut = mr_pinchy_interface.bag_cut:main',
-            'bag_report = mr_pinchy_interface.bag_report:main',
-            'bag_viz = mr_pinchy_interface.bag_viz:main',
-            'brov_safe_relative = mr_pinchy_interface.brov_safe_relative:main',
-            'overlay_rviz = mr_pinchy_interface.overlay_rviz:main',
-            'marker_recolor = mr_pinchy_interface.marker_recolor:main',
+            # control
+            'low_level_twist_controller = mr_pinchy_interface.control.low_level_twist_controller:main',
+            'brov_ctrl_waypoint_twist = mr_pinchy_interface.control.waypoint_mpc:main',
+            # estimation
+            'dvl_ahrs_bridge = mr_pinchy_interface.estimation.dvl_ahrs_bridge:main',
+            'brov_odom_ekf = mr_pinchy_interface.estimation.mocap_ekf:main',
+            # sonar, safety filter
+            'sonar_filter = mr_pinchy_interface.sonar.sonar_filter:main',
+            'brov_safe_relative = mr_pinchy_interface.safety.relative_filter:main',
+            # bag tools
+            'check_bag = mr_pinchy_interface.bag_tools.check_bag:main',
+            'bag_video = mr_pinchy_interface.bag_tools.bag_video:main',
+            'bag_cut = mr_pinchy_interface.bag_tools.bag_cut:main',
+            'bag_report = mr_pinchy_interface.bag_tools.bag_report:main',
+            'bag_viz = mr_pinchy_interface.bag_tools.bag_viz:main',
+            'marker_recolor = mr_pinchy_interface.bag_tools.marker_recolor:main',
+            # figures
+            'overlay_rviz = mr_pinchy_interface.figures.overlay_rviz:main',
         ],
     },
 )

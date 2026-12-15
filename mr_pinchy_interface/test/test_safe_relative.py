@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from mr_pinchy_interface.brov_safe_relative_core import CbfQp, SoftminCbf, rotation_2d
+from mr_pinchy_interface.safety.relative_filter_core import CbfQp, SoftminCbf, rotation_2d
 
 D_SAFE, ALPHA, KAPPA = 0.6, 1.0, 50.0
 

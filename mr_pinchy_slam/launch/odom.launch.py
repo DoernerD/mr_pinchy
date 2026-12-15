@@ -1,9 +1,13 @@
 """Dead-reckoning odometry: DVL + gyro + AHRS + depth -> odom -> mr_pinchy/base_link_ekf.
 
-Runs on top of brov_bringup.launch.py (which provides /dvl/velocity, /dvl/imu and
+Runs on top of bringup.launch.py (which provides /dvl/velocity, /dvl/imu and
 /nucleus_node/ahrs_packets). Publishes /odometry/filtered and the TF
 odom -> mr_pinchy/base_link_ekf, plus the static body frames (FLU, sonar, DVL).
 Frames are NED (z down), the body frame is FRD, same as the mocap setup.
+
+The estimator is the one of mr_pinchy_interface (dvl_ahrs_bridge + config/ekf_dvl.yaml,
+as in teleop_dvl.launch.py); only the odom frame name differs ("odom" here), and the
+heading is the absolute AHRS heading (no zero_initial_yaw).
 """
 import os
 
@@ -38,8 +42,9 @@ def generate_launch_description() -> LaunchDescription:
     ekf_config_arg = DeclareLaunchArgument(
         "ekf_config",
         default_value=os.path.join(
-            get_package_share_directory("mr_pinchy_slam"), "config", "ekf_odom.yaml"
+            get_package_share_directory("mr_pinchy_interface"), "config", "ekf_dvl.yaml"
         ),
+        description="robot_localization config; its top-level key has to match the node name ekf_dvl",
     )
     rviz_arg = DeclareLaunchArgument("rviz", default_value="false",
                                      description="Open RViz with the odometry view")
@@ -58,20 +63,22 @@ def generate_launch_description() -> LaunchDescription:
     legacy_sonar = static_tf("mr_pinchy/sonar_link", (0.220, 0.0, -0.160), (0.0, -0.259, 0.0, 0.966),
                              condition=IfCondition(LaunchConfiguration("legacy_sonar_frame")))
 
+    # AHRS packet -> /dvl/ahrs (orientation) and /dvl/depth for the EKF.
     ahrs_bridge = Node(
-        package="mr_pinchy_slam",
-        executable="ahrs_depth_bridge",
-        name="ahrs_depth_bridge",
+        package="mr_pinchy_interface",
+        executable="dvl_ahrs_bridge",
+        name="dvl_ahrs_bridge",
         output="screen",
-        parameters=[use_sim_time],
+        parameters=[use_sim_time, {"world_frame": "odom"}],
     )
 
     ekf = Node(
         package="robot_localization",
         executable="ekf_node",
-        name="ekf_odom",
+        name="ekf_dvl",
         output="screen",
-        parameters=[LaunchConfiguration("ekf_config"), use_sim_time],
+        parameters=[LaunchConfiguration("ekf_config"), use_sim_time,
+                    {"odom_frame": "odom", "world_frame": "odom"}],
     )
 
     # z-up copy of odom for RViz (NED <-> ENU swap, self-inverse). Published as a

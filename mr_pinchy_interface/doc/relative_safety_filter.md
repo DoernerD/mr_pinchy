@@ -6,17 +6,17 @@ A soft-min barrier over all points gives one CBF constraint that clips the joyst
 so the robot circle never reaches a point.
 
 ```
-joystick --> /mr_pinchy/cmd_vel_ref --> safety_filter --> /mr_pinchy/cmd_vel --> brov_ctrl_twist_simple
+joystick --> /mr_pinchy/cmd_vel_ref --> safety_filter --> /mr_pinchy/cmd_vel --> low_level_twist_controller
                                             ^  DVL, gyro, /sonar_filter/point_cloud
                                             +--> /mr_pinchy/odom_dvl (body velocity for the twist controller)
                                             +--> static TF: base_link_ekf -> base_link_ekf_flu / sonar_link_ekf / dvl_link
 ```
 
 Files:
-- `mr_pinchy_interface/brov_safe_relative_core.py` — the math (soft-min CBF in JAX, CBF-QP), no ROS
-- `mr_pinchy_interface/brov_safe_relative.py` — the ROS node
+- `mr_pinchy_interface/safety/relative_filter_core.py` — the math (soft-min CBF in JAX, CBF-QP), no ROS
+- `mr_pinchy_interface/safety/relative_filter.py` — the ROS node
 - `test/test_safe_relative.py` — pure-python checks
-- `launch/start_ctrl_relative.launch.py`, `rviz/relative.rviz`
+- `launch/teleop_relative.launch.py`, `rviz/relative.rviz`
 
 ## Frames and inputs
 
@@ -33,7 +33,7 @@ The node never reads odometry or any global pose. Because the EKF is not running
 stack, the node also provides what the rest of the stack used to get from it:
 
 - `/mr_pinchy/odom_dvl`: an `Odometry` whose twist is the raw DVL velocity and gyro (FRD,
-  child frame `mr_pinchy/base_link_ekf`); the pose stays identity. `brov_ctrl_twist_simple`
+  child frame `mr_pinchy/base_link_ekf`); the pose stays identity. `low_level_twist_controller`
   uses it for velocity feedback with `enable_tank_check:=false` (its tank box is in the mocap frame).
 - the static body frames (same numbers as `brov_odom_ekf`), so the twist controller can rotate
   the FLU command into FRD and the filter can rotate sonar points into FLU.
@@ -114,8 +114,8 @@ plus the topic/frame names (`odom_topic /mr_pinchy/odom_dvl`, `base_link_frd_fra
 
 Live (tank):
 ```
-ros2 launch mr_pinchy_interface brov_bringup.launch.py
-ros2 launch mr_pinchy_interface start_ctrl_relative.launch.py
+ros2 launch mr_pinchy_interface bringup.launch.py
+ros2 launch mr_pinchy_interface teleop_relative.launch.py
 ```
 
 Build (the venv must provide the interpreter so the installed scripts can import cvxpy and

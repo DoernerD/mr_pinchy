@@ -8,8 +8,10 @@ the Nucleus DVL/IMU/AHRS and its pressure depth. Two layers, both off-the-shelf:
 | Odometry | `robot_localization` ekf_node | DVL velocity, gyro, AHRS roll/pitch, depth | `odom -> mr_pinchy/base_link_ekf`, `/odometry/filtered` |
 | SLAM | `rtabmap_slam` rtabmap | sonar cloud + odom TF | `map -> odom`, `/rtabmap/cloud_map`, database on disk |
 
-`ahrs_depth_bridge` is the only custom node: it repacks the Nucleus AHRS packet into
-a `sensor_msgs/Imu` (orientation) and a depth pose for the EKF.
+The odometry layer is shared with `mr_pinchy_interface`: its `dvl_ahrs_bridge` repacks the
+Nucleus AHRS packet into a `sensor_msgs/Imu` (orientation) and a depth pose, and its
+`config/ekf_dvl.yaml` configures the EKF (the same estimator as `teleop_dvl.launch.py`).
+Here the odom frame is named `odom` and the heading is the absolute AHRS heading.
 
 ## Frames
 
@@ -34,7 +36,7 @@ source install/setup.zsh
 ## Run
 
 ```bash
-ros2 launch mr_pinchy_interface brov_bringup.launch.py   # sensors, as usual
+ros2 launch mr_pinchy_interface bringup.launch.py   # sensors, as usual
 ros2 launch mr_pinchy_slam slam.launch.py                # mapping, new database
 ```
 
@@ -46,7 +48,7 @@ Useful arguments:
 | `localization` | `false` | `true`: localize in the saved map, do not add to it |
 | `database_path` | `~/.ros/mr_pinchy_sonar.db` | RTAB-Map memory of the environment |
 | `cloud_topic` | `/sonar_filter/point_cloud` | denoised sonar cloud fed to RTAB-Map |
-| `start_sonar_filter` | `true` | set `false` if start_ctrl_relative already runs sonar_filter |
+| `start_sonar_filter` | `true` | set `false` if teleop_relative already runs sonar_filter |
 | `sonar_max_range` | `4.0` | range cut of the denoiser (m) |
 | `legacy_sonar_frame` | `false` | also publish `mr_pinchy/sonar_link` (clouds in old bags use it) |
 | `rviz` | `true` | |
@@ -54,7 +56,7 @@ Useful arguments:
 Odometry alone (no RTAB-Map needed): `ros2 launch mr_pinchy_slam odom.launch.py rviz:=true`
 (RViz fixed frame `odom_enu`, the z-up copy of `odom`; raw sonar cloud shown if the sonar is running).
 
-Do not run `ekf_ros2.launch.py` or the mocap-based `brov_odom_ekf` at the same time:
+Do not run the mocap-based `brov_odom_ekf` or `teleop_dvl.launch.py` at the same time:
 they also publish a parent of `mr_pinchy/base_link_ekf`.
 
 ## Check the odometry against mocap
@@ -94,7 +96,7 @@ ros2 run mr_pinchy_slam eval_odom_vs_mocap <bag_with_mocap> --odom-tum out_poses
 
 ## Tuning knobs
 
-- `config/ekf_odom.yaml`: `imu1_config` 6th entry fuses the AHRS magnetic heading.
+- `mr_pinchy_interface/config/ekf_dvl.yaml`: `imu1_config` 6th entry fuses the AHRS magnetic heading.
   On the diver_3 bag it keeps yaw within about 10 deg of mocap over 400 s, while
   gyro-only yaw drifted to 57 deg, so it is on. Turn it off if heading is unusable
   (steel nearby). `twist0_rejection_threshold` gates DVL outliers.

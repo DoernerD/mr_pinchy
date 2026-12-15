@@ -79,10 +79,11 @@ def main() -> None:
             continue
         dt = np.diff(t)
         n_gaps = int(np.sum(dt > max(GAP_LIMIT, 2.5 * np.median(dt))))
-        burst = topic == names["cmd_vel_ref"]
+        # event topics: joystick reference (deadman), QP timing (only when the filter solves a QP)
+        burst = topic == names["cmd_vel_ref"] or topic.endswith("/safety_filter/qp_ms")
         long_gaps += 0 if burst else n_gaps
         print(f"{topic:40s} {len(t):6d} {1 / np.median(dt):6.1f} {dt.max():7.2f}s {n_gaps:10d}"
-              + ("  (burst topic, gaps expected)" if burst else ""))
+              + ("  (event topic, gaps expected)" if burst else ""))
 
     print("\nSonar chain (downstream stamp with no upstream stamp = recorder lost the upstream message):")
     chain = names["sonar_chain"]

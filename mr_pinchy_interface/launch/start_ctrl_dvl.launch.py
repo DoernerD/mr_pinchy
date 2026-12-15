@@ -23,6 +23,8 @@ Safety filter, second terminal (phd_cbf_ws env):
     (cbf_obstacle_source:=raw_pc for the baseline)
 
 Bag replay: drivers:=false skips the sonar driver and the joystick; rviz:=false skips RViz.
+joystick:=false leaves out the joystick and teleop (start_ctrl_dvl_waypoint.launch.py uses
+that and adds the waypoint controller as the source of cmd_vel_ref).
 """
 import os
 
@@ -32,7 +34,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node, PushRosNamespace
 from launch_ros.substitutions import FindPackageShare
 
@@ -69,6 +71,8 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("depth_offset", default_value="0.95",
                               description="Nucleus depth minus mocap z (m), ~0.95 in June 2026 bags"),
         DeclareLaunchArgument("drivers", default_value="true", description="Start the sonar driver and the joystick"),
+        DeclareLaunchArgument("joystick", default_value="true",
+                              description="Joystick + teleop publish cmd_vel_ref (false: something else does)"),
         DeclareLaunchArgument("rviz", default_value="true", description="Start RViz"),
         DeclareLaunchArgument("rviz_config", description="Absolute path to RViz config file",
                               default_value=PathJoinSubstitution([FindPackageShare(PKG), "rviz", "ctrl_dvl.rviz"])),
@@ -76,6 +80,9 @@ def generate_launch_description() -> LaunchDescription:
     ]
     use_sim_time = {"use_sim_time": LaunchConfiguration("use_sim_time")}
     drivers = IfCondition(LaunchConfiguration("drivers"))
+    joystick = IfCondition(LaunchConfiguration("joystick"))
+    joy_device = IfCondition(PythonExpression(
+        ["'", LaunchConfiguration("drivers"), "' == 'true' and '", LaunchConfiguration("joystick"), "' == 'true'"]))
 
     # --- Frames (TF is global: /tf, /tf_static) ------------------------------------------
     # tank_base -> mocap -> map: the lab's values (identical if the lab also publishes them).
@@ -148,7 +155,7 @@ def generate_launch_description() -> LaunchDescription:
     joy_node = Node(
         package="joy", executable="joy_node", name="joy_node",
         parameters=[{"deadzone": 0.05, "autorepeat_rate": 20.0}],
-        condition=drivers,
+        condition=joy_device,
     )
     # teleop publishes the relative "cmd_vel"; remap it to the safety filter's INPUT, so the
     # joystick never reaches the twist controller directly.
@@ -164,6 +171,7 @@ def generate_launch_description() -> LaunchDescription:
             "frame": "mr_pinchy/base_link_ekf_flu",
         }],
         remappings=[("cmd_vel", "cmd_vel_ref")],
+        condition=joystick,
     )
 
     # --- Visualization -------------------------------------------------------------

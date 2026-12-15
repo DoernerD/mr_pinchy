@@ -174,8 +174,9 @@ def main() -> None:
               f"largest deviation |filtered - reference| {np.linalg.norm(cmd[:, :2] - ref_h[:, :2], axis=1).max():.2f} m/s")
     if len(hb):
         dt = np.diff(t_hb, append=t_hb[-1] + np.median(np.diff(t_hb)))
+        # the filter publishes NaN when it has no obstacle points (no barrier)
         print(f"  barrier h_b < 0 for {100 * np.mean(hb < 0):.1f}% of the time ({dt[hb < 0].sum():.1f} s); "
-              f"min {hb.min():.3f}, median {np.median(hb):.3f}")
+              f"min {np.nanmin(hb):.3f}, median {np.nanmedian(hb):.3f}; no barrier (NaN) {100 * np.mean(np.isnan(hb)):.1f}%")
     for label, c in (("sonar scan", c_sonar), ("particle map", c_part)):
         if len(c):
             print(f"  clearance from the {label} (radius {radius:g} m): min {c.min():+.2f} m, median {np.median(c):+.2f} m, "
@@ -213,7 +214,7 @@ def main() -> None:
         ax.fill_between(t_hb, hb, 0.0, where=hb < 0, color=CRITICAL, alpha=0.35, linewidth=0, interpolate=True)
         ax.plot(t_hb, hb, color=INK, linewidth=1.6)
         style(ax, "barrier  h_b")
-        ax.annotate(f"h_b < 0 (inside the safety margin): {100 * np.mean(hb < 0):.1f}% of the time, min {hb.min():.2f}",
+        ax.annotate(f"h_b < 0 (inside the safety margin): {100 * np.mean(hb < 0):.1f}% of the time, min {np.nanmin(hb):.2f}",
                     xy=(0.01, 0.9), xycoords="axes fraction", fontsize=9, color=INK2)
     if has_clear:
         ax = axes[len(panels) + (1 if len(hb) else 0)]

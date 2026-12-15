@@ -42,7 +42,7 @@ from geometry_msgs.msg import PoseStamped, TwistStamped
 from nav_msgs.msg import Odometry, Path
 from rclpy.duration import Duration
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from tf2_geometry_msgs import do_transform_pose_stamped, do_transform_vector3
 from tf2_ros import Buffer, TransformException, TransformListener
 
@@ -100,6 +100,14 @@ class BrovWaypointMpcController(Node):
         # own if the vehicle drifts back outside the band.
         self.declare_parameter("arrival_pos_tol", 0.1)   # m
         self.declare_parameter("arrival_yaw_tol", 0.1)   # rad (~3 deg)
+
+        # --- goal at start-up (optional) ---
+        # Hold this pose from the start, until a goal arrives on goal_topic. NaN = no
+        # goal (zero command until one arrives). goal_frame "" = map_frame.
+        self.declare_parameter("goal_x", float("nan"))
+        self.declare_parameter("goal_y", float("nan"))
+        self.declare_parameter("goal_yaw", float("nan"))
+        self.declare_parameter("goal_frame", "")
 
         # --- tank soft constraints (DISABLED by default) ---
         # Horizontal (x, y) bounds only; see the brov_ctrl_twist_simple tank
@@ -163,6 +171,11 @@ class BrovWaypointMpcController(Node):
         qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE)
         self._cmd_pub = self.create_publisher(TwistStamped, cmd_topic, qos)
         self._path_pub = self.create_publisher(Path, path_topic, qos)
+        # The goal being tracked, latched for RViz.
+        self._goal_pub = self.create_publisher(
+            PoseStamped, "~/goal",
+            QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                       durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(PoseStamped, goal_topic, self._goal_cb, 10)
         self.create_subscription(Odometry, odom_topic, self._odom_cb, 10)
 
@@ -177,6 +190,16 @@ class BrovWaypointMpcController(Node):
         # Accel-continuity state (also seeds the OSQP warm start each tick).
         self._u_prev = np.zeros(3, dtype=float)
 
+        start_goal = [float(gp(k).value) for k in ("goal_x", "goal_y", "goal_yaw")]
+        if all(np.isfinite(start_goal)):
+            goal = PoseStamped()
+            goal.header.frame_id = gp("goal_frame").value or self._map_frame
+            goal.pose.position.x, goal.pose.position.y = start_goal[0], start_goal[1]
+            qx, qy, qz, qw = rpy_to_quat(0.0, 0.0, start_goal[2])
+            goal.pose.orientation.x, goal.pose.orientation.y = qx, qy
+            goal.pose.orientation.z, goal.pose.orientation.w = qz, qw
+            self._goal_cb(goal)
+
         self.create_timer(1.0 / self._publish_rate_hz, self._tick)
         self.get_logger().info(
             f"brov_ctrl_waypoint MPC: goal='{goal_topic}', odom='{odom_topic}', "
@@ -188,6 +211,7 @@ class BrovWaypointMpcController(Node):
     def _goal_cb(self, msg: PoseStamped) -> None:
         self._goal_pose = msg
         self._goal_in_odom = None
+        self._goal_pub.publish(msg)
         self.get_logger().info(
             f"New goal: frame='{msg.header.frame_id}', "
             f"pos=({msg.pose.position.x:.3f}, {msg.pose.position.y:.3f})"

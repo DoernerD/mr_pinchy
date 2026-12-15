@@ -383,6 +383,48 @@ Visualization Manager:
       Reliability Policy: Best Effort
       Value: /qualisys/camera_6/view
     Value: false
+  - Class: rviz_default_plugins/Pose
+    Enabled: true
+    Value: true
+    Name: Waypoint goal
+    Shape: Arrow
+    Color: 106; 76; 226
+    Alpha: 1
+    Shaft Length: 0.6
+    Shaft Radius: 0.04
+    Head Length: 0.2
+    Head Radius: 0.1
+    Axes Length: 1
+    Axes Radius: 0.1
+    Buffer Length: 1
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      Filter size: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /pinchy/brov_ctrl_waypoint_twist/goal
+  - Class: rviz_default_plugins/Path
+    Enabled: true
+    Value: true
+    Name: Waypoint MPC path
+    Line Style: Lines
+    Line Width: 0.03
+    Color: 106; 76; 226
+    Alpha: 1
+    Buffer Length: 1
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Pose Style: None
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      Filter size: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /pinchy/brov_ctrl_waypoint_twist/mpc_predicted_path
   Enabled: true
   Global Options:
     Background Color: 255; 255; 255
@@ -413,7 +455,7 @@ Visualization Manager:
       Durability Policy: Volatile
       History Policy: Keep Last
       Reliability Policy: Reliable
-      Value: /goal_pose
+      Value: /pinchy/goal_pose
   - Class: rviz_default_plugins/PublishPoint
     Single click: true
     Topic:

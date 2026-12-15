@@ -48,7 +48,7 @@ Useful arguments:
 | `localization` | `false` | `true`: localize in the saved map, do not add to it |
 | `database_path` | `~/.ros/mr_pinchy_sonar.db` | RTAB-Map memory of the environment |
 | `cloud_topic` | `/sonar_filter/point_cloud` | denoised sonar cloud fed to RTAB-Map |
-| `start_sonar_filter` | `true` | set `false` if teleop_relative already runs sonar_filter |
+| `start_sonar_filter` | `true` | set `false` if teleop_dvl_safety already runs sonar_filter |
 | `sonar_max_range` | `4.0` | range cut of the denoiser (m) |
 | `legacy_sonar_frame` | `false` | also publish `mr_pinchy/sonar_link` (clouds in old bags use it) |
 | `rviz` | `true` | |

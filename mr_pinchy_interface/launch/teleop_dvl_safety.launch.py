@@ -1,8 +1,8 @@
-"""Teleop stack with the relative-state safety filter, no mocap / no EKF.
+"""Teleop stack with the safety filter of this package, no mocap / no EKF.
 
     joystick --> /mr_pinchy/cmd_vel_ref --> safety_filter --> /mr_pinchy/cmd_vel --> low_level_twist_controller
 
-`safety_filter` (brov_safe_relative) uses only DVL, gyro and the sonar cloud. It also
+`safety_filter` uses only DVL, gyro and the sonar cloud. It also
 republishes the DVL/gyro body velocity as /mr_pinchy/odom_dvl for the low-level twist controller
 and publishes the static body frames (FLU, sonar, DVL). Nothing here knows a global
 pose: sonar_filter runs as a denoiser only (no tank-wall pruning, so walls within range
@@ -25,7 +25,7 @@ def generate_launch_description() -> LaunchDescription:
     rviz_config_arg = DeclareLaunchArgument(
         "rviz_config",
     default_value=PathJoinSubstitution(
-            [FindPackageShare("mr_pinchy_interface"), "rviz", "relative.rviz"]
+            [FindPackageShare("mr_pinchy_interface"), "rviz", "teleop_dvl_safety.rviz"]
         ),
         description="Absolute path to RViz config file",
     )
@@ -43,7 +43,7 @@ def generate_launch_description() -> LaunchDescription:
             parameters=[use_sim_time, params or {}],
         )
 
-    safety_filter = pkg_node("brov_safe_relative", name="safety_filter")
+    safety_filter = pkg_node("safety_filter")
 
     low_level_twist_controller = pkg_node(
         "low_level_twist_controller",

@@ -1,8 +1,8 @@
-"""Math for the relative-state safety filter (no ROS in this file).
+"""Math for the safety filter (no ROS in this file).
 
 Everything is 2D and expressed in the robot body frame (FLU: x forward, y left).
 The environment is assumed static: every sonar point is a fixed obstacle.
-See doc/relative_safety_filter.md for the derivation.
+See doc/safety_filter.md for the derivation.
 
   P      (N, 2) obstacle points relative to the robot
   u      robot velocity command [vx, vy]

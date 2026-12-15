@@ -44,7 +44,7 @@ setup(
             'brov_odom_ekf = mr_pinchy_interface.estimation.mocap_ekf:main',
             # sonar, safety filter
             'sonar_filter = mr_pinchy_interface.sonar.sonar_filter:main',
-            'brov_safe_relative = mr_pinchy_interface.safety.relative_filter:main',
+            'safety_filter = mr_pinchy_interface.safety.safety_filter:main',
             # bag tools
             'check_bag = mr_pinchy_interface.bag_tools.check_bag:main',
             'bag_video = mr_pinchy_interface.bag_tools.bag_video:main',

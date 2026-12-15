@@ -1,4 +1,4 @@
-# Relative-state safety filter (`brov_safe_relative`)
+# Safety filter (`safety_filter`)
 
 A CBF-QP safety filter for joystick teleop that needs **no global localization**
 (no mocap, no EKF). The environment is assumed **static**: every sonar point is an obstacle.
@@ -13,10 +13,10 @@ joystick --> /mr_pinchy/cmd_vel_ref --> safety_filter --> /mr_pinchy/cmd_vel -->
 ```
 
 Files:
-- `mr_pinchy_interface/safety/relative_filter_core.py` — the math (soft-min CBF in JAX, CBF-QP), no ROS
-- `mr_pinchy_interface/safety/relative_filter.py` — the ROS node
-- `test/test_safe_relative.py` — pure-python checks
-- `launch/teleop_relative.launch.py`, `rviz/relative.rviz`
+- `mr_pinchy_interface/safety/safety_filter_core.py` — the math (soft-min CBF in JAX, CBF-QP), no ROS
+- `mr_pinchy_interface/safety/safety_filter.py` — the ROS node
+- `test/test_safety_filter.py` — pure-python checks
+- `launch/teleop_dvl_safety.launch.py`, `rviz/teleop_dvl_safety.rviz`
 
 ## Frames and inputs
 
@@ -115,7 +115,7 @@ plus the topic/frame names (`odom_topic /mr_pinchy/odom_dvl`, `base_link_frd_fra
 Live (tank):
 ```
 ros2 launch mr_pinchy_interface bringup.launch.py
-ros2 launch mr_pinchy_interface teleop_relative.launch.py
+ros2 launch mr_pinchy_interface teleop_dvl_safety.launch.py
 ```
 
 Build (the venv must provide the interpreter so the installed scripts can import cvxpy and
@@ -129,7 +129,7 @@ venv/bin/python -m colcon build --base-paths src --packages-select mr_pinchy_int
 Tests (plugin autoload is disabled because a broken user-level pytest plugin is installed):
 ```
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src/mr_pinchy/mr_pinchy_interface \
-    venv/bin/python -m pytest src/mr_pinchy/mr_pinchy_interface/test/test_safe_relative.py
+    venv/bin/python -m pytest src/mr_pinchy/mr_pinchy_interface/test/test_safety_filter.py
 ```
 
 Bag replay (`data_rosbag/diver_3` has DVL, IMU, raw sonar, `cmd_vel_ref`; its sonar frame is the
@@ -141,7 +141,7 @@ ros2 bag play data_rosbag/diver_3 --clock \
 ros2 run mr_pinchy_interface sonar_filter --ros-args -p use_sim_time:=true -p map_frame:=mr_pinchy/sonar_link \
     -p tank_x_min:=-100.0 -p tank_x_max:=100.0 -p tank_y_min:=-100.0 -p tank_y_max:=100.0 \
     -p tank_z_min:=-100.0 -p tank_z_max:=100.0 -p wall_margin:=0.0
-ros2 run mr_pinchy_interface brov_safe_relative --ros-args -p use_sim_time:=true
+ros2 run mr_pinchy_interface safety_filter --ros-args -p use_sim_time:=true
 ros2 topic echo /safety_filter/debug
-rviz2 -d <pkg>/rviz/relative.rviz
+rviz2 -d <pkg>/rviz/teleop_dvl_safety.rviz
 ```

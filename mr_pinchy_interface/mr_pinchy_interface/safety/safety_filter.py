@@ -15,7 +15,7 @@ The environment is assumed static: every sonar point is an obstacle. A soft-min
 barrier over all points (JAX) gives one CBF half-plane, and a CBF-QP keeps the robot
 circle clear of the points. Heave and yaw rate pass through unchanged. No global pose
 is used anywhere; the odometry message carries body velocity only (pose stays
-identity). See doc/relative_safety_filter.md.
+identity). See doc/safety_filter.md.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from std_msgs.msg import Float64MultiArray
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformException, TransformListener
 from visualization_msgs.msg import Marker
 
-from mr_pinchy_interface.safety.relative_filter_core import CbfQp, SoftminCbf
+from mr_pinchy_interface.safety.safety_filter_core import CbfQp, SoftminCbf
 from mr_pinchy_interface.utils import quat_to_rotation_matrix
 
 
@@ -56,7 +56,7 @@ def cloud_to_xyz(msg: PointCloud2) -> np.ndarray:
     return pts[np.isfinite(pts).all(axis=1)]
 
 
-class SafeRelativeNode(Node):
+class SafetyFilter(Node):
     def __init__(self) -> None:
         super().__init__("safety_filter")
 
@@ -266,7 +266,7 @@ class SafeRelativeNode(Node):
 
 def main(args=None) -> None:
     rclpy.init(args=args)
-    node = SafeRelativeNode()
+    node = SafetyFilter()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

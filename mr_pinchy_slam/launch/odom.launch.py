@@ -54,7 +54,7 @@ def generate_launch_description() -> LaunchDescription:
                     "robot_state_publisher may own that frame")
     use_sim_time = {"use_sim_time": LaunchConfiguration("use_sim_time")}
 
-    # Same body frames as brov_odom_ekf / brov_safe_relative publish.
+    # Same body frames as brov_odom_ekf / safety_filter publish.
     body_frames = [
         static_tf("mr_pinchy/base_link_ekf_flu", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
         static_tf("mr_pinchy/sonar_link_ekf", (0.220, 0.0, -0.160), (0.0, -0.259, 0.0, 0.966)),

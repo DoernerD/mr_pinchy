@@ -1,16 +1,33 @@
 #!/usr/bin/env python3
 """Low-level twist controller: body velocity command (TwistStamped) -> ArduSub sticks (ManualControl).
 
-Per-axis feedforward + PID on the velocity error. Roll and pitch are left to ArduSub in
-both modes; the node sends neutral sticks unless ArduSub is in the flight mode its own
-mode needs (read from mavros/state):
+Per axis: feedforward + PI on the velocity error.
+
+    feedforward   inverse of the fitted response tau * dv/dt + v = K * stick:
+                  ff = (ref + tau * d(ref)/dt) / K, plus an offset that lifts it out of the dead band
+    feedback      kp * error + ki * integral(error), added as it is
+
+Surge and sway: the dead-band offset follows the feedforward only. Driven by the feedback
+as well, it made the sticks oscillate in the tank: a thruster's dead band disappears while
+another axis or ArduSub's yaw control already uses that thruster, and the offset then acts
+as extra loop gain. For the same reason the offset is worked out per thruster pair: ArduSub
+feeds one diagonal pair with surge + sway and the other with surge - sway.
+
+Yaw: the r stick asks ArduSub for a yaw rate, and its dead band is ArduSub's own input dead
+zone, so it is there at all times. The whole yaw output is therefore lifted out of it
+(stick = w + dead band * sign(w)), which keeps ArduSub in its yaw-rate mode. Lingering at
+the edge of that band made the heading jitter: inside it ArduSub switches to its heading hold.
+
+Roll and pitch are left to ArduSub in both modes; the node sends neutral sticks unless
+ArduSub is in the flight mode its own mode needs (read from mavros/state):
 
     mode   controls              depth                          ArduSub flight mode
-    2d     surge, sway, yaw      held by ArduSub (z stick 500)  ALT_HOLD
+    2d     surge, sway, yaw      held by ArduSub                ALT_HOLD
     3d     surge, sway, heave,   heave PID on the z stick       STABILIZE
            yaw
 
-In 2d the heave part of the command is ignored.
+In 2d the heave part of the command goes to the z stick without feedback: in ALT_HOLD that
+stick asks ArduSub for a climb rate, and ArduSub holds the depth when it is centred.
 """
 from __future__ import annotations
 
@@ -37,6 +54,32 @@ from mr_pinchy_interface.utils import (
 FLIGHT_MODE = {"2d": "ALT_HOLD", "3d": "STABILIZE"}
 HEAVE = 2  # index in [surge, sway, heave, yaw]
 
+# Dead bands as a fraction of full stick, from step_fit on the 2026-12-15 step tests, each kept
+# a little under the fit. Thrusters: about 30 us of PWM around neutral (fitted 0.28 on surge,
+# 0.32 on sway); a fixed width in PWM, so the fraction changes with ArduSub's pilot gain
+# (JS_GAIN_DEFAULT, 0.25 during the step tests: full stick = 100 us). Refit after changing it.
+# Yaw: dead zone of the r stick (fitted 0.12; ArduSub's RC4_DZ 40 us * pilot gain gives 0.10).
+THRUSTER_DEAD_BAND = 0.25
+YAW_DEAD_BAND = 0.11
+# Feedforward stick over which the thruster offset fades in.
+THRUSTER_BLEND = 0.1
+# Largest rate of change of the command used in the feedforward, [m/s^2 x3, rad/s^2].
+REF_RATE_LIMIT = np.array([0.1, 0.1, 0.1, 0.5])
+IDENTIFIED_PILOT_GAIN = 0.25  # ArduSub pilot gain (JS_GAIN_DEFAULT) of the step tests behind the gains below
+
+
+def dead_band_offset(ff, width: float, blend: float):
+    """Stick offset that lifts the feedforward ff out of a dead band: width * sign(ff), fading in over |ff| < blend."""
+    return width * np.clip(ff / blend, -1.0, 1.0)
+
+
+def thruster_dead_band_offset(surge_ff: float, sway_ff: float, width: float = THRUSTER_DEAD_BAND,
+                              blend: float = THRUSTER_BLEND) -> tuple[float, float]:
+    """Surge and sway stick offsets for the feedforward, worked out per thruster pair."""
+    pair_a = dead_band_offset(surge_ff + sway_ff, width, blend)
+    pair_b = dead_band_offset(surge_ff - sway_ff, width, blend)
+    return (pair_a + pair_b) / 2.0, (pair_a - pair_b) / 2.0
+
 
 def normalize_tf_frame_id(frame_id: str) -> str:
     return str(frame_id).lstrip("/")
@@ -55,6 +98,11 @@ class LowLevelTwistController(Node):
         self.declare_parameter("base_link_frame", "mr_pinchy/base_link_ekf")
         # The tank box below is in the mocap frame; disable when odometry carries no pose.
         self.declare_parameter("enable_tank_check", True)
+        # ArduSub turns a stick into thruster PWM as stick * pilot gain. The model and the gains are in
+        # sticks at pilot gain 0.25. With a higher gain on the vehicle (more thrust, more speed) the same
+        # PWM needs a smaller stick, so the output is scaled by 0.25 / pilot_gain and may reach
+        # pilot_gain / 0.25 of the old full stick. Set it to the vehicle's JS_GAIN_DEFAULT.
+        self.declare_parameter("pilot_gain", IDENTIFIED_PILOT_GAIN)
 
         cmd_topic = str(self.get_parameter("cmd_topic").value)
         odom_topic = str(self.get_parameter("odom_topic").value)
@@ -65,6 +113,10 @@ class LowLevelTwistController(Node):
             raise ValueError(f"mode must be one of {list(FLIGHT_MODE)}, got '{self._mode}'")
         self._base_link_frame = normalize_tf_frame_id(self.get_parameter("base_link_frame").value)
         self._enable_tank_check = bool(self.get_parameter("enable_tank_check").value)
+        pilot_gain = float(self.get_parameter("pilot_gain").value)
+        if not 0.1 <= pilot_gain <= 1.0:
+            raise ValueError(f"pilot_gain must be within 0.1..1.0, got {pilot_gain}")
+        self._stick_scale = IDENTIFIED_PILOT_GAIN / pilot_gain  # identified stick -> stick sent
 
         self._debug_log = False
         self._publish_rate_hz = 20.0
@@ -72,16 +124,26 @@ class LowLevelTwistController(Node):
         self._tf_timeout = Duration(seconds=0.05)
         self._cmd_timeout_sec = 0.3
 
-        # PID gains for [surge, sway, heave, yaw]. The heave gains act in 3d only: there the
-        # z stick is thrust, so the integral carries the buoyancy offset (hence its larger
-        # limit). Heave values are a starting point, not yet tuned in STABILIZE.
-        self._kp = np.array([7., 8, 0.8, 1.4], dtype=float)
-        self._ki = np.array([0.5, 0.5, 0.4, 0.3], dtype=float)
+        # Gains for [surge, sway, heave, yaw], in stick fraction per m/s (rad/s for yaw).
+        # Surge, sway and yaw come from step_fit on the 2026-12-15 step tests (pilot gain 0.25):
+        # stick beyond the dead band -> velocity is first order with gain K = 0.34 m/s,
+        # 0.27 m/s, 0.77 rad/s and time constant tau = 1.6, 1.3, 0.4 s, delay 0.35 s (0.3 s
+        # fitted plus the sampling of this node).
+        # Then kff = 1/K, and by the SIMC rule kp = tau / (K * 3 * delay), ki = kp / tau.
+        # Heave acts in 3d only: there the z stick is thrust, so the integral carries the
+        # buoyancy offset. Heave is hand-set, not yet fitted.
+        self._tau = np.array([1.6, 1.3, 0.0, 0.4], dtype=float)
+        self._kp = np.array([4.5, 4.5, 0.8, 0.6], dtype=float)
+        self._ki = np.array([2.8, 3.5, 0.4, 1.4], dtype=float)
         self._kd = np.array([0.0, 0.0, 0.0, 0.0], dtype=float)
         self._integral = np.zeros(4, dtype=float)
-        self._integral_limit = np.array([0.5, 0.5, 1.0, 0.5], dtype=float)
-        # Feedforward: linear mapping from commanded velocity to control output
-        self._kff = np.array([1.0 / 0.3, 1.0 / 0.25, 1.0 / 0.3, 1.0 / 0.65], dtype=float)
+        # largest stick fraction the integral may add, turned into a limit on the integral
+        self._integral_limit = np.array([0.3, 0.3, 0.4, 0.3], dtype=float) / self._ki
+        # Feedforward gain 1/K; the command's rate of change is estimated between commands
+        self._kff = np.array([1.0 / 0.34, 1.0 / 0.27, 1.0 / 0.3, 1.0 / 0.77], dtype=float)
+        self._ref_rate = np.zeros(4, dtype=float)
+        self._prev_ref: np.ndarray | None = None
+        self._prev_ref_sec: float = 0.0
 
         # Tank safety bounds: [[x_min, y_min, z_min], [x_max, y_max, z_max]]
         self._tank_range = np.array([[1.0, -1.8, 0.3], [6.0, 1.8, 3.0]])
@@ -187,6 +249,8 @@ class LowLevelTwistController(Node):
         self._prev_meas = None
         self._prev_feedback_sec = None
         self._integral = np.zeros(4, dtype=float)
+        self._prev_ref = None
+        self._ref_rate = np.zeros(4, dtype=float)
 
     def _publish_manual_control(self, x: float, y: float, z: float, r: float) -> None:
         msg = ManualControl()
@@ -266,6 +330,14 @@ class LowLevelTwistController(Node):
         meas = np.array([nu[0], nu[1], nu[2], nu[5]], dtype=float)
         error = ref - meas
 
+        # Rate of change of the command, between two received commands, limited and smoothed
+        if self._prev_ref is None:
+            self._prev_ref, self._prev_ref_sec = ref, self._last_cmd_rx_sec
+        elif self._last_cmd_rx_sec > self._prev_ref_sec + 1e-3:
+            rate = (ref - self._prev_ref) / (self._last_cmd_rx_sec - self._prev_ref_sec)
+            self._ref_rate += 0.3 * (np.clip(rate, -REF_RATE_LIMIT, REF_RATE_LIMIT) - self._ref_rate)
+            self._prev_ref, self._prev_ref_sec = ref, self._last_cmd_rx_sec
+
         # Derivative on measurement (avoids derivative kick on reference changes)
         if self._prev_meas is not None and self._prev_feedback_sec is not None:
             dt = now - self._prev_feedback_sec
@@ -283,16 +355,20 @@ class LowLevelTwistController(Node):
         self._prev_meas = meas.copy()
         self._prev_feedback_sec = now
 
+        feedforward = self._kff * (ref + self._tau * self._ref_rate)
         output = (
-            self._kff * ref
+            feedforward
             + self._kp * error
             + self._ki * self._integral
             + self._kd * deriv
         )
-        if self._mode == "2d":  # depth belongs to ArduSub: the z stick stays at 500
-            output[HEAVE] = 0.0
+        if self._mode == "2d":  # depth belongs to ArduSub: the z stick only asks it for a climb rate
+            output[HEAVE] = self._kff[HEAVE] * ref[HEAVE]
             self._integral[HEAVE] = 0.0
-        output = np.clip(output, -1.0, 1.0)
+        surge_offset, sway_offset = thruster_dead_band_offset(feedforward[0], feedforward[1])
+        output[0] += surge_offset
+        output[1] += sway_offset
+        output = self._stick_scale * np.clip(output, -1.0 / self._stick_scale, 1.0 / self._stick_scale)
         output_limit = 1000.0
         # FRD body frame -> ArduSub ManualControl:
         #   surge (+x = forward)  -> MC.x (+1000 = forward)   same sign
@@ -312,7 +388,12 @@ class LowLevelTwistController(Node):
                 f"mc=(x={x:.0f},y={y:.0f},z={z:.0f},r={r:.0f})"
             )
 
-        self._publish_manual_control(self._last_ctrl_cmd[0], self._last_ctrl_cmd[1], self._last_ctrl_cmd[2], self._last_ctrl_cmd[3])
+        # Yaw leaves its dead band after the smoothing, so that a sign change jumps across the band.
+        yaw_jump = output_limit * YAW_DEAD_BAND * self._stick_scale
+        r_stick = self._last_ctrl_cmd[3] + yaw_jump * np.sign(self._last_ctrl_cmd[3])
+        self._publish_manual_control(
+            self._last_ctrl_cmd[0], self._last_ctrl_cmd[1], self._last_ctrl_cmd[2], float(np.clip(r_stick, -output_limit, output_limit))
+        )
 
 
 def main(args=None) -> None:

@@ -425,6 +425,48 @@ Visualization Manager:
       History Policy: Keep Last
       Reliability Policy: Reliable
       Value: /pinchy/brov_ctrl_waypoint_twist/mpc_predicted_path
+  - Class: rviz_default_plugins/Path
+    Enabled: true
+    Value: true
+    Name: Tracker reference path
+    Line Style: Lines
+    Line Width: 0.03
+    Color: 230; 120; 20
+    Alpha: 1
+    Buffer Length: 1
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Pose Style: None
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      Filter size: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /pinchy/trajectory_tracker/path
+  - Class: rviz_default_plugins/Pose
+    Enabled: true
+    Value: true
+    Name: Tracker reference
+    Shape: Axes
+    Color: 230; 120; 20
+    Alpha: 1
+    Shaft Length: 0.6
+    Shaft Radius: 0.04
+    Head Length: 0.2
+    Head Radius: 0.1
+    Axes Length: 0.3
+    Axes Radius: 0.03
+    Buffer Length: 1
+    Topic:
+      Depth: 1
+      Durability Policy: Volatile
+      Filter size: 1
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /pinchy/trajectory_tracker/reference
   Enabled: true
   Global Options:
     Background Color: 255; 255; 255

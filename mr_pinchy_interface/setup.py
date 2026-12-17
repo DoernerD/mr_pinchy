@@ -39,8 +39,11 @@ setup(
             # control
             'low_level_twist_controller = mr_pinchy_interface.control.low_level_twist_controller:main',
             'brov_ctrl_waypoint_twist = mr_pinchy_interface.control.waypoint_mpc:main',
+            'trajectory_tracker = mr_pinchy_interface.control.trajectory_tracker:main',
+            'stick_step_test = mr_pinchy_interface.control.stick_step_test:main',
             # estimation
             'dvl_ahrs_bridge = mr_pinchy_interface.estimation.dvl_ahrs_bridge:main',
+            'mocap_bridge = mr_pinchy_interface.estimation.mocap_bridge:main',
             'brov_odom_ekf = mr_pinchy_interface.estimation.mocap_ekf:main',
             # sonar, safety filter
             'sonar_filter = mr_pinchy_interface.sonar.sonar_filter:main',
@@ -51,6 +54,8 @@ setup(
             'bag_cut = mr_pinchy_interface.bag_tools.bag_cut:main',
             'bag_report = mr_pinchy_interface.bag_tools.bag_report:main',
             'bag_viz = mr_pinchy_interface.bag_tools.bag_viz:main',
+            'track_report = mr_pinchy_interface.bag_tools.track_report:main',
+            'step_fit = mr_pinchy_interface.bag_tools.step_fit:main',
             'marker_recolor = mr_pinchy_interface.bag_tools.marker_recolor:main',
             # figures
             'overlay_rviz = mr_pinchy_interface.figures.overlay_rviz:main',

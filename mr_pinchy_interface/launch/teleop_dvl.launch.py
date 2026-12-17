@@ -15,6 +15,10 @@ Start procedure: drive the robot (QGC manual mode) to the start pose, hold still
 Default start pose: tank mid-width, 2 m from the x = 0 end, facing the x = 9 end
 (args start_x/start_y/start_yaw/depth_offset). The static mocap -> mr_pinchy/odom
 transform puts odom there, so the tank model, "map", the DSP map and colav_real line up.
+
+mocap:=true adds the mocap: mocap_bridge and a second EKF (config/ekf_mocap.yaml) fuse the mocap
+pose with the DVL and the gyro -> odometry/mocap, and publish mocap -> mr_pinchy/odom from the
+measurement, so the start pose args are not used. odometry/filtered stays the DVL-only estimate.
 The tank is for RViz only: CBF obstacles come from the sonar cloud alone (sonar_filter
 only height-crops the floor and surface) and the low-level twist controller's tank check is off.
 The low-level twist controller sends neutral sticks unless ArduSub is in ALT_HOLD (ctrl_mode:=2d,
@@ -34,10 +38,11 @@ import xacro
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 PKG = "mr_pinchy_interface"
@@ -75,9 +80,17 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument("drivers", default_value="true", description="Start the sonar driver and the joystick"),
         DeclareLaunchArgument("joystick", default_value="true",
                               description="Joystick + teleop publish cmd_vel_ref (false: something else does)"),
+        DeclareLaunchArgument("low_level", default_value="true",
+                              description="Start low_level_twist_controller (false: something else sends the sticks)"),
         DeclareLaunchArgument("ctrl_mode", default_value="2d",
                               description="Low-level twist controller: 2d = surge/sway/yaw, ArduSub in ALT_HOLD; "
                                           "3d = also heave, ArduSub in STABILIZE"),
+        DeclareLaunchArgument("pilot_gain", default_value="0.25",
+                              description="ArduSub pilot gain (JS_GAIN_DEFAULT) on the vehicle; above 0.25 the "
+                                          "low-level twist controller has more thrust to use"),
+        DeclareLaunchArgument("mocap", default_value="false",
+                              description="Fuse the mocap pose in a second EKF (config/ekf_mocap.yaml): it publishes "
+                                          "mocap -> mr_pinchy/odom, in place of the static start pose, and odometry/mocap"),
         DeclareLaunchArgument("rviz", default_value="true", description="Start RViz"),
         DeclareLaunchArgument("rviz_config", description="Absolute path to RViz config file",
                               default_value=PathJoinSubstitution([FindPackageShare(PKG), "rviz", "ctrl_dvl.rviz"])),
@@ -102,6 +115,7 @@ def generate_launch_description() -> LaunchDescription:
             "--z", ["-", LaunchConfiguration("depth_offset")], "--yaw", LaunchConfiguration("start_yaw"),
             "--frame-id", "mocap", "--child-frame-id", ODOM_FRAME,
         ],
+        condition=UnlessCondition(LaunchConfiguration("mocap")),
     )
     frames = [
         static_tf("tank_base", "mocap", (0.0, 0.0, 2.8), (1.0, 0.0, 0.0, 0.0)),
@@ -121,6 +135,20 @@ def generate_launch_description() -> LaunchDescription:
     ekf = Node(
         package="robot_localization", executable="ekf_node", name="ekf_dvl", output="screen",
         parameters=[PathJoinSubstitution([FindPackageShare(PKG), "config", "ekf_dvl.yaml"]), use_sim_time],
+    )
+
+    # With mocap:=true: mocap pose without its bad samples -> mocap/pose, and a second EKF that
+    # fuses it with the DVL and the gyro -> odometry/mocap and mocap -> mr_pinchy/odom.
+    mocap = IfCondition(LaunchConfiguration("mocap"))
+    mocap_bridge = Node(
+        package=PKG, executable="mocap_bridge", name="mocap_bridge", output="screen",
+        parameters=[use_sim_time], condition=mocap,
+    )
+    ekf_mocap = Node(
+        package="robot_localization", executable="ekf_node", name="ekf_mocap", output="screen",
+        parameters=[PathJoinSubstitution([FindPackageShare(PKG), "config", "ekf_mocap.yaml"]), use_sim_time],
+        remappings=[("odometry/filtered", "odometry/mocap"), ("set_pose", "ekf_mocap/set_pose")],
+        condition=mocap,
     )
 
     # --- Sonar and control -----------------------------------------------------------
@@ -150,12 +178,14 @@ def generate_launch_description() -> LaunchDescription:
         package=PKG, executable="low_level_twist_controller", name="low_level_twist_controller", output="screen",
         parameters=[use_sim_time, {
             "mode": LaunchConfiguration("ctrl_mode"),
+            "pilot_gain": ParameterValue(LaunchConfiguration("pilot_gain"), value_type=float),
             "cmd_topic": "cmd_vel",
             "odom_topic": "odometry/filtered",
             "state_topic": "mavros/state",
             "manual_control_topic": "mavros/manual_control/send",
             "enable_tank_check": False,
         }],
+        condition=IfCondition(LaunchConfiguration("low_level")),
     )
 
     # --- Teleop ------------------------------------------------------------------
@@ -203,6 +233,8 @@ def generate_launch_description() -> LaunchDescription:
             *frames,
             dvl_ahrs_bridge,
             ekf,
+            mocap_bridge,
+            ekf_mocap,
             sonar_launch,
             sonar_filter,
             low_level_twist_controller,

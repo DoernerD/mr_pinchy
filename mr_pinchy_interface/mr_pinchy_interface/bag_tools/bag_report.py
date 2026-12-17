@@ -63,7 +63,8 @@ def read(bag: str, topics: list) -> dict:
     out = {t: [] for t in topics}
     while reader.has_next():
         topic, data, t_ns = reader.read_next()
-        out[topic].append(((t_ns - t0) * 1e-9, deserialize_message(data, get_message(types[topic]))))
+        if topic in out:  # with none of the topics in the bag the filter is empty and everything is read
+            out[topic].append(((t_ns - t0) * 1e-9, deserialize_message(data, get_message(types[topic]))))
     return out
 
 

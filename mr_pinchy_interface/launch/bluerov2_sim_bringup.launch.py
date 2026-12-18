@@ -68,11 +68,17 @@ def generate_launch_description() -> LaunchDescription:
         output="screen",
         parameters=[{"rc_topic": "/BlueROV2_Heavy/mavros/rc/override",
                      "cmd_topic": "/BlueROV2_Heavy/mr_pinchy/cmd_vel",
-                     "input_is_flu": True},   # True for sim, false for real vehicle
-                    # Must share the wp_ctrl clock: cmd_timeout_sec is measured
-                    # against whatever clock this node runs on, and the twists it
-                    # waits for are produced by a sim-time timer.
-                    use_sim_time],
+                     "input_is_flu": True,   # True for sim, false for real vehicle
+                     # WALL clock, like joy/teleop and bluerov_sitl on either side
+                     # of it. Unity's /clock only ticks ~4 Hz in coarse steps, so
+                     # on sim time this node's 20 Hz timer fired ~4 Hz and every
+                     # joystick command waited up to ~0.25 s.
+                     "use_sim_time": False,
+                     # On the wall clock the wp_ctrl twists (sim-time timer) arrive
+                     # in bursts and pause during Unity's ~0.5 s stalls; 1 s keeps
+                     # that from tripping the timeout. Releasing the joystick
+                     # deadman still stops at once: teleop sends a zero twist.
+                     "cmd_timeout_sec": 1.0}],
     )
    
     joy_node_sim = Node(package='joy', executable='joy_node', name='joy_node_sim',

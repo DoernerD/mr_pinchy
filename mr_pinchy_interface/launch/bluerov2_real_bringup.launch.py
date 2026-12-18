@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.conditions import LaunchConfigurationEquals
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -16,6 +17,17 @@ from launch.actions import IncludeLaunchDescription
 
 def generate_launch_description() -> LaunchDescription:
 
+    fcu_url_arg = DeclareLaunchArgument(
+        "fcu_url",
+        default_value="udp-b://0.0.0.0:14550@14550",
+        description="MAVROS FCU connection URL",
+    )
+    tgt_system_arg = DeclareLaunchArgument(
+        "tgt_system",
+        default_value="1",
+        description="MAVLink system ID of the vehicle (its SYSID_THISMAV)",
+    )
+
     # mavros talking to the real ArduSub
     mavros_launch = IncludeLaunchDescription(
         AnyLaunchDescriptionSource(
@@ -23,7 +35,12 @@ def generate_launch_description() -> LaunchDescription:
                 get_package_share_directory("mavros"), "launch", "apm.launch"
             )
         ),
-        launch_arguments={"fcu_url": "udp-b://0.0.0.0:14550@14550"}.items(),
+        launch_arguments={
+            "fcu_url": LaunchConfiguration("fcu_url"),
+            "tgt_system": LaunchConfiguration("tgt_system"),
+            # apm.launch may default to no namespace; our nodes use /mavros/...
+            "namespace": "mavros",
+        }.items(),
     )
 
     use_sim_time_arg = DeclareLaunchArgument(
@@ -49,6 +66,22 @@ def generate_launch_description() -> LaunchDescription:
         ],
     )
 
+    # Who drives when nobody is on the joystick.
+    #   wp_ctrl:  bluerov2_wp_ctrl, started here; it shares cmd_topic with teleop.
+    #   external: a controller started separately that publishes RC overrides
+    #             itself (mr_pinchy_mpc). bluerov2_wp_ctrl is left out (it streams
+    #             zero twists when idle) and bluerov2_vel_rc goes silent unless the
+    #             deadman is held, so the RC override topic has one owner at a time.
+    #             The external controller must go silent while the deadman is held.
+    controller_arg = DeclareLaunchArgument(
+        'controller',
+        default_value='wp_ctrl',
+        choices=['wp_ctrl', 'external'],
+        description='wp_ctrl: start bluerov2_wp_ctrl; '
+                    'external: leave the RC override topic to e.g. mr_pinchy_mpc '
+                    'unless the joystick deadman is held',
+    )
+
     # Controller nodes
 
     # keyboard_teleop_node = Node(
@@ -72,13 +105,40 @@ def generate_launch_description() -> LaunchDescription:
                      # FRD, because bluerov2_wp_ctrl publishes in
                      # mr_pinchy/base_link here. This is the whole reason the
                      # teleop scales below are negated -- flip one, flip both.
-                     "input_is_flu": False}],
+                     "input_is_flu": False,
+                     "release_when_idle": ParameterValue(PythonExpression(
+                         ["'", LaunchConfiguration("controller"), "' == 'external'"]),
+                         value_type=bool)}],
     )
    
+    # Where /joy comes from, same switch as bluerov2_sim_bringup.launch.py.
+    # OrbStack cannot pass the Mac's gamepad through to the VM, so by default
+    # joy_udp_bridge publishes /joy from the stream sent by
+    # tools/joy_bridge_mac.py on the Mac (same Joy layout as joy_node).
+    # joy_source:=device uses joy_node with a pad plugged into this machine.
+    joy_source_arg = DeclareLaunchArgument(
+        'joy_source',
+        default_value='mac_udp',
+        choices=['mac_udp', 'device'],
+        description='mac_udp: joy_udp_bridge fed by tools/joy_bridge_mac.py; '
+                    'device: joy_node reading a local /dev/input gamepad',
+    )
+
     joy_node_real = Node(package='joy', executable='joy_node', name='joy_node_real',
             parameters=[{
                 'deadzone': 0.05,
-                'autorepeat_rate': 20.0}]
+                'autorepeat_rate': 20.0}],
+            condition=LaunchConfigurationEquals('joy_source', 'device'),
+    )
+
+    joy_udp_bridge_real = Node(package='mr_pinchy_interface', executable='joy_udp_bridge',
+            name='joy_udp_bridge',
+            output='screen',
+            parameters=[{
+                'port': 9876,
+                'deadzone': 0.05,
+                'timeout_sec': 0.5}],
+            condition=LaunchConfigurationEquals('joy_source', 'mac_udp'),
     )
     
     # NOTE — THE SIGNS BELOW DIFFER FROM bluerov2_sim_bringup.launch.py ON PURPOSE.
@@ -149,14 +209,21 @@ def generate_launch_description() -> LaunchDescription:
                      "cmd_topic": "/real/mr_pinchy/cmd_vel",
                      "base_link_frame": "mr_pinchy/base_link"},
                     use_sim_time],
+        condition=LaunchConfigurationEquals("controller", "wp_ctrl"),
     )
     return LaunchDescription(
         [
             use_sim_time_arg,
+            fcu_url_arg,
+            tgt_system_arg,
+            # Arguments first: nodes below read them as they are processed.
+            controller_arg,
+            joy_source_arg,
             mavros_launch,
             hitl_node,
             bluerov2_vel_rc_node,
             joy_node_real,
+            joy_udp_bridge_real,
             teleop_node_real,
             config_arg_waypoint,
             waypoint_controller_node,

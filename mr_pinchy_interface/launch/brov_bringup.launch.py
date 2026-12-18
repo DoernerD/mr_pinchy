@@ -13,6 +13,11 @@ def generate_launch_description():
         default_value="udp-b://0.0.0.0:14550@14550",
         description="MAVROS FCU connection URL",
     )
+    tgt_system_arg = DeclareLaunchArgument(
+        "tgt_system",
+        default_value="1",
+        description="MAVLink system ID of the vehicle (its SYSID_THISMAV)",
+    )
 
     sonar_pkg = get_package_share_directory('waterlinked_sonar_3d15')
     sonar_launch = IncludeLaunchDescription(
@@ -28,6 +33,9 @@ def generate_launch_description():
         ),
         launch_arguments={
             "fcu_url": LaunchConfiguration("fcu_url"),
+            "tgt_system": LaunchConfiguration("tgt_system"),
+            # apm.launch may default to no namespace; our nodes use /mavros/...
+            "namespace": "mavros",
         }.items(),
     )
 
@@ -85,6 +93,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         fcu_url_arg,
+        tgt_system_arg,
         mavros_launch,
         # sonar_launch,
         nucleus_node,

@@ -29,6 +29,12 @@ the incoming twist is already FRD.
 
 If no command arrives within ``cmd_timeout_sec``, every channel is driven back
 to neutral — the joystick equivalent of releasing all keys.
+
+With ``release_when_idle`` (default false) the node goes silent after that
+instead of holding neutral, so another node (e.g. mr_pinchy_mpc) can own
+``rc_topic`` while nobody is on the joystick. It does so only while another node
+publishes on ``rc_topic``; otherwise it keeps holding neutral, because ArduSub
+disarms when RC overrides stop ("Lost manual control", FS_PILOT_INPUT).
 """
 
 from __future__ import annotations
@@ -81,6 +87,7 @@ class Bluerov2VelRc(Node):
         self.declare_parameter("neutral_pwm", 1500)
         self.declare_parameter("delta_pwm", 100)
         self.declare_parameter("cmd_timeout_sec", 0.4)
+        self.declare_parameter("release_when_idle", False)
         self.declare_parameter("input_is_flu", True) # True for sim, false for real
         # Velocity that maps to a full delta_pwm deflection. Defaults match the
         # scale_* parameters given to teleop_twist_joy in start_ctrl.launch.py.
@@ -113,6 +120,8 @@ class Bluerov2VelRc(Node):
         if self._cmd_timeout <= 0.0:
             self._cmd_timeout = 0.4
 
+        self._rc_topic = rc_topic
+        self._release_when_idle = bool(self.get_parameter("release_when_idle").value)
         self._input_is_flu = bool(self.get_parameter("input_is_flu").value)
         self._deadband = abs(float(self.get_parameter("deadband").value))
 
@@ -140,7 +149,8 @@ class Bluerov2VelRc(Node):
             f"at {rate_hz:.1f} Hz; labels on '{labels_topic}'; "
             f"pwm {self._neutral}±{self._delta}; "
             f"cmd_timeout={self._cmd_timeout:.2f}s; "
-            f"input frame = {'FLU' if self._input_is_flu else 'FRD'}"
+            f"input frame = {'FLU' if self._input_is_flu else 'FRD'}; "
+            f"when idle: {'silent if another node publishes' if self._release_when_idle else 'neutral'}"
         )
 
     def _positive(self, param: str, fallback: float) -> float:
@@ -220,17 +230,25 @@ class Bluerov2VelRc(Node):
     def _publish_neutral(self) -> None:
         self._publish({name: 0.0 for name in _AXIS_CHANNEL})
 
+    def _may_go_silent(self) -> bool:
+        """Only with another publisher on rc_topic to keep the overrides coming."""
+        return self._release_when_idle and self.count_publishers(self._rc_topic) > 1
+
     def _tick(self) -> None:
         now = self.get_clock().now().nanoseconds * 1e-9
 
         if self._last_cmd is None or (now - self._last_cmd_rx_sec) > self._cmd_timeout:
             if not self._timed_out and self._last_cmd is not None:
                 self.get_logger().warn(
-                    f"Command timeout ({self._cmd_timeout:.2f}s); holding all channels neutral.",
+                    f"Command timeout ({self._cmd_timeout:.2f}s); all channels neutral"
+                    + (", then silent." if self._may_go_silent() else "."),
                     throttle_duration_sec=2.0,
                 )
+            # One last neutral on the transition, so the vehicle never keeps the
+            # final command; after that, stay off the topic if asked to.
+            if not (self._timed_out and self._may_go_silent()):
+                self._publish_neutral()
             self._timed_out = True
-            self._publish_neutral()
             return
 
         self._timed_out = False

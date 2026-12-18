@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
+from launch.conditions import LaunchConfigurationEquals
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -17,7 +18,9 @@ def generate_launch_description() -> LaunchDescription:
     ros_tcp_endpoint_node = Node(
         package="ros_tcp_endpoint",
         executable="default_server_endpoint",
-        name="ros_tcp_endpoint",
+        # No name=: launch turns it into a process-wide __node remap, which
+        # renames every per-topic node the endpoint creates to the same name.
+        # The server node is called /UnityEndpoint by default.
         output="screen",
         parameters=[{"ROS_IP": "127.0.0.1"}],
     )
@@ -75,10 +78,32 @@ def generate_launch_description() -> LaunchDescription:
                     use_sim_time],
     )
    
+    # Where /joy comes from. OrbStack cannot pass the Mac's gamepad through to
+    # the VM, so by default joy_udp_bridge publishes /joy from the stream sent
+    # by tools/joy_bridge_mac.py on the Mac (same Joy layout as joy_node).
+    # joy_source:=device uses joy_node with a pad plugged into this machine.
+    joy_source_arg = DeclareLaunchArgument(
+        'joy_source',
+        default_value='mac_udp',
+        choices=['mac_udp', 'device'],
+        description='mac_udp: joy_udp_bridge fed by tools/joy_bridge_mac.py; '
+                    'device: joy_node reading a local /dev/input gamepad',
+    )
+
     joy_node_sim = Node(package='joy', executable='joy_node', name='joy_node_sim',
             parameters=[{
                 'deadzone': 0.05,
-                'autorepeat_rate': 20.0}]
+                'autorepeat_rate': 20.0}],
+            condition=LaunchConfigurationEquals('joy_source', 'device'),
+    )
+
+    joy_udp_bridge_sim = Node(package='mr_pinchy_interface', executable='joy_udp_bridge',
+            name='joy_udp_bridge',
+            parameters=[{
+                'port': 9876,
+                'deadzone': 0.05,
+                'timeout_sec': 0.5}],
+            condition=LaunchConfigurationEquals('joy_source', 'mac_udp'),
     )
     
     # NOTE — the sign convention here is FLU, matching input_is_flu:True above.
@@ -148,7 +173,9 @@ def generate_launch_description() -> LaunchDescription:
         [
             use_sim_time_arg,
             bluerov2_vel_rc_node,
+            joy_source_arg,
             joy_node_sim,
+            joy_udp_bridge_sim,
             teleop_node_sim,
             config_arg_waypoint,
             waypoint_controller_node,

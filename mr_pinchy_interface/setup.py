@@ -43,6 +43,7 @@ setup(
             'brov_odom_ekf = mr_pinchy_interface.brov_odom_ekf:main',
             'sonar_filter = mr_pinchy_interface.sonar_filter:main',
             'bluerov2_hitl = mr_pinchy_interface.bluerov2_hitl:main',
+            'joy_udp_bridge = mr_pinchy_interface.joy_udp_bridge:main',
         ],
     },
 )

@@ -44,6 +44,7 @@ setup(
             'sonar_filter = mr_pinchy_interface.sonar_filter:main',
             'bluerov2_hitl = mr_pinchy_interface.bluerov2_hitl:main',
             'joy_udp_bridge = mr_pinchy_interface.joy_udp_bridge:main',
+            'tank_viz = mr_pinchy_interface.tank_viz:main',
         ],
     },
 )

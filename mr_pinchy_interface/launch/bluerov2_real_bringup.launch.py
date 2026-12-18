@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch.conditions import LaunchConfigurationEquals
+from launch.conditions import IfCondition, LaunchConfigurationEquals
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -41,6 +41,32 @@ def generate_launch_description() -> LaunchDescription:
             # apm.launch may default to no namespace; our nodes use /mavros/...
             "namespace": "mavros",
         }.items(),
+    )
+
+    # Battery alarm: beeps and speaks when the voltage stays below the threshold
+    # or mavros stops reporting it. Reads /mavros/battery, so it always follows
+    # the vehicle chosen with tgt_system. In the OrbStack VM it plays on the Mac.
+    battery_alarm_arg = DeclareLaunchArgument(
+        "battery_alarm",
+        default_value="true",
+        description="Start the low-battery alarm (battery_alarm_node)",
+    )
+    battery_alarm_threshold_arg = DeclareLaunchArgument(
+        "battery_alarm_threshold",
+        default_value="13.0",
+        description="Battery alarm threshold [V]",
+    )
+    battery_alarm_node = Node(
+        package="mr_pinchy_interface",
+        executable="battery_alarm_node",
+        name="battery_alarm",
+        output="screen",
+        parameters=[{
+            "battery_topic": "/mavros/battery",
+            "threshold": ParameterValue(
+                LaunchConfiguration("battery_alarm_threshold"), value_type=float),
+        }],
+        condition=IfCondition(LaunchConfiguration("battery_alarm")),
     )
 
     use_sim_time_arg = DeclareLaunchArgument(
@@ -220,6 +246,9 @@ def generate_launch_description() -> LaunchDescription:
             controller_arg,
             joy_source_arg,
             mavros_launch,
+            battery_alarm_arg,
+            battery_alarm_threshold_arg,
+            battery_alarm_node,
             hitl_node,
             bluerov2_vel_rc_node,
             joy_node_real,

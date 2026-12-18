@@ -45,6 +45,7 @@ setup(
             'bluerov2_hitl = mr_pinchy_interface.bluerov2_hitl:main',
             'joy_udp_bridge = mr_pinchy_interface.joy_udp_bridge:main',
             'tank_viz = mr_pinchy_interface.tank_viz:main',
+            'battery_alarm_node = mr_pinchy_interface.battery_alarm_node:main',
         ],
     },
 )
